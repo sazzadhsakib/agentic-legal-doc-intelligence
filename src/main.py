@@ -3,10 +3,13 @@ from src.generation.drafter import DraftGenerator
 from pydantic import BaseModel
 from src.ocr.processor import DocumentProcessor
 from src.retrieval.store import EvidenceRetriever
+from src.feedback.loop import FeedbackLoop, EditRecord
 import os
 import uuid
 
 app = FastAPI(title="PSL Assessment API")
+
+feedback_loop = FeedbackLoop()
 drafter = DraftGenerator()
 processor = DocumentProcessor()
 retriever = EvidenceRetriever()
@@ -66,3 +69,8 @@ async def generate_draft(req: GenerateRequest):
         "draft": draft.content,
         "grounding_sources": draft.sources_used
     }
+
+@app.post("/api/v1/edit")
+async def submit_edit(record: EditRecord):
+    result = feedback_loop.process_edit(record)
+    return {"status": "success", "message": result}
