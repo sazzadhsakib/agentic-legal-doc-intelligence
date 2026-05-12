@@ -14,14 +14,17 @@ drafter = DraftGenerator()
 processor = DocumentProcessor()
 retriever = EvidenceRetriever()
 
+
 class GenerateRequest(BaseModel):
     doc_id: str
     query: str
     structured_data: dict
 
+
 class QueryRequest(BaseModel):
     query: str
     top_k: int = 3
+
 
 @app.post("/api/v1/process")
 async def process_document(file: UploadFile = File(...)):
@@ -35,21 +38,22 @@ async def process_document(file: UploadFile = File(...)):
     os.remove(file_path)
 
     retriever.ingest_document(
-        doc_id=doc_id,
-        text=extracted.raw_text,
-        metadata={"filename": file.filename}
+        doc_id=doc_id, text=extracted.raw_text, metadata={"filename": file.filename}
     )
 
     return {
         "doc_id": doc_id,
         "status": "processed and ingested",
-        "structured_data": extracted.structured_data
+        "structured_data": extracted.structured_data,
+        "raw_text_snippet": extracted.raw_text[:500] + "...",  # <-- ADD THIS LINE
     }
+
 
 @app.post("/api/v1/retrieve")
 async def retrieve_evidence(req: QueryRequest):
     evidence = retriever.retrieve_evidence(req.query, req.top_k)
     return {"query": req.query, "evidence": evidence}
+
 
 @app.post("/api/v1/generate")
 async def generate_draft(req: GenerateRequest):
@@ -58,17 +62,16 @@ async def generate_draft(req: GenerateRequest):
 
     # 2. Generate the draft
     draft = drafter.generate_summary(
-        query=req.query,
-        structured_data=req.structured_data,
-        evidence=evidence
+        query=req.query, structured_data=req.structured_data, evidence=evidence
     )
 
     return {
         "status": "success",
         "query": req.query,
         "draft": draft.content,
-        "grounding_sources": draft.sources_used
+        "grounding_sources": draft.sources_used,
     }
+
 
 @app.post("/api/v1/edit")
 async def submit_edit(record: EditRecord):

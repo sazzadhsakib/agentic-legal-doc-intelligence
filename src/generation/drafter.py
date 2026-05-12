@@ -1,8 +1,8 @@
-import os
 from pydantic import BaseModel
 from typing import List, Dict, Any
 from openai import OpenAI
 from src.feedback.loop import FeedbackLoop
+from src.config import settings
 
 class DraftResult(BaseModel):
     content: str
@@ -10,7 +10,7 @@ class DraftResult(BaseModel):
 
 class DraftGenerator:
     def __init__(self):
-        self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "mock_key_for_testing"))
+        self.client = OpenAI(api_key=settings.openai_api_key)
         self.model = "gpt-4o-mini"
         self.feedback = FeedbackLoop()
 
@@ -37,7 +37,7 @@ class DraftGenerator:
         Source Evidence: {context_text}
         """
 
-        if self.client.api_key == "mock_key_for_testing":
+        if settings.openai_api_key == "mock_key_for_testing":
             return DraftResult(
                 content=f"[MOCK DRAFT] Applied Rules: {bool(active_rules)}. Content based on {len(evidence)} evidence chunks...",
                 sources_used=source_ids
@@ -53,6 +53,6 @@ class DraftGenerator:
         )
 
         return DraftResult(
-            content=response.choices[0].message.content,
+            content=response.choices[0].message.content or "No content generated.",
             sources_used=source_ids
         )
