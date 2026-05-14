@@ -7,63 +7,78 @@ TEST_FILE = "AI Engineer - Assessment.pdf"
 
 
 def run_test():
-    print("🚀 Starting Pipeline Test...\n")
+    print("🚀 Starting Production-Grade Pipeline Test...\n")
 
-    # 1. Test Document Processing & Ingestion
-    print("📄 1. Uploading and Processing Document (This takes a moment for OCR)...")
+    # 1. Processing
+    print("📄 1. Processing Document...")
     with open(TEST_FILE, "rb") as f:
-        files = {"file": (TEST_FILE, f, "application/pdf")}
-        res = requests.post(f"{BASE_URL}/process", files=files)
+        res = requests.post(
+            f"{BASE_URL}/process", files={"file": (TEST_FILE, f, "application/pdf")}
+        )
 
-    if res.status_code != 200:
-        print(f"❌ Processing failed: {res.text}")
-        return
-
+    assert res.status_code == 200, f"Processing failed: {res.text}"
     process_data = res.json()
     doc_id = process_data["doc_id"]
-    structured_data = process_data["structured_data"]
 
+    # Assert Strict Schema
+    assert "obligations" in process_data["structured_data"], "Strict schema failed!"
     print(f"✅ Success! Doc ID: {doc_id}")
-    print("\n--- OCR Text Snippet ---")
-    print(process_data.get("raw_text_snippet", "No text returned"))
-    print("------------------------\n")
-    print(f"📊 Extracted Entities: {json.dumps(structured_data, indent=2)}\n")
+    print(
+        f"⏱️ Observability Data:\n{json.dumps(process_data['observability'], indent=2)}\n"
+    )
 
-    # Give ChromaDB a split second to settle
     time.sleep(1)
 
-    # 2. Test Retrieval
-    query = "What are the core requirements and the deadline for the assessment?"
-    print(f"🔍 2. Retrieving Evidence for Query: '{query}'")
-    res = requests.post(f"{BASE_URL}/retrieve", json={"query": query, "top_k": 3})
+    # 2. Retrieval Transparency
+    query = "What are the core requirements?"
+    print(f"🔍 2. Retrieving Evidence (Scoped to {doc_id})...")
+    res = requests.post(
+        f"{BASE_URL}/retrieve", json={"doc_id": doc_id, "query": query, "top_k": 3}
+    )
     evidence = res.json().get("evidence", [])
-    print(f"✅ Retrieved {len(evidence)} chunks of evidence.\n")
 
-    # 3. Test Draft Generation
-    print("📝 3. Generating Grounded Draft...")
-    gen_payload = {"doc_id": doc_id, "query": query, "structured_data": structured_data}
-    res = requests.post(f"{BASE_URL}/generate", json=gen_payload)
+    assert len(evidence) > 0, "Retrieval returned empty results!"
+    assert "similarity_score" in evidence[0], "Missing retrieval transparency metrics!"
+    print(
+        f"✅ Retrieved {len(evidence)} chunks. Top similarity: {evidence[0]['similarity_score']}\n"
+    )
+
+    # 3. Structured Generation
+    print("📝 3. Generating Structured Draft...")
+    res = requests.post(
+        f"{BASE_URL}/generate",
+        json={
+            "doc_id": doc_id,
+            "query": query,
+            "structured_data": process_data["structured_data"],
+        },
+    )
     draft_data = res.json()
-    original_draft = draft_data["draft"]
-    print("✅ Draft Generated:\n")
-    print("-" * 40)
-    print(original_draft)
-    print("-" * 40)
-    print(f"\n🔗 Sources Used: {draft_data['grounding_sources']}\n")
+    draft_text = draft_data["draft"]
 
-    # 4. Test Operator Feedback Loop
-    print("🔄 4. Testing Feedback Loop (Operator adds CONFIDENTIALity notice)...")
-    edited_draft = "CONFIDENTIAL\n" + original_draft
+    print("-" * 50)
+    print(draft_text)
+    print("-" * 50)
 
-    edit_payload = {
-        "doc_id": doc_id,
-        "original_draft": original_draft,
-        "edited_draft": edited_draft,
-    }
-    res = requests.post(f"{BASE_URL}/edit", json=edit_payload)
-    print(f"✅ Feedback System Response: {res.json()['message']}\n")
+    if "mock_key" not in draft_text.lower():
+        assert "Executive Summary" in draft_text, "Formatting constraint failed!"
+        assert "[Source:" in draft_text, "Inline citation constraint failed!"
 
-    print("🎉 Pipeline test complete!")
+    print(f"\n🔗 Grounding Stats: {draft_data['grounding']}\n")
+
+    # 4. Conciseness Feedback Loop
+    print("🔄 4. Testing Rule Extraction...")
+    edited_draft = "Executive Summary:\nDEADLINES MUST BE EXPLICIT.\n" + draft_text
+    res = requests.post(
+        f"{BASE_URL}/edit",
+        json={
+            "doc_id": doc_id,
+            "original_draft": draft_text,
+            "edited_draft": edited_draft,
+        },
+    )
+    print(f"✅ Rule Engine: {res.json()['message']}\n")
+    print("🎉 Pipeline robustly tested and passed!")
 
 
 if __name__ == "__main__":
